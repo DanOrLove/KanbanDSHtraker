@@ -1673,13 +1673,18 @@ window.__ModuleLoader__.load({
           const entry = list.projectionsBySession[agent.id]
           const values = entry === undefined || entry.values === undefined ? undefined : entry.values
           const theme = values === undefined ? undefined : values.title
+          const activity = activityOf(statuses, list, agent.id)
+          // Only a live card shows a brief, so an idle agent costs no read at all.
+          const brief = activity === 'running' || activity === 'waiting'
+            ? readRetainedBrief(agent.id)
+            : undefined
           snapshot[agent.id] = {
             theme: typeof theme === 'string' && theme.trim() !== '' ? theme.trim() : undefined,
-            brief: readRetainedBrief(agent.id),
+            brief,
           }
         }
         return snapshot
-      }, [agents, list])
+      }, [agents, list, statuses])
       const columns = React.useMemo(
         () => buildColumns(
           agents, team, statuses, list, rootId,
