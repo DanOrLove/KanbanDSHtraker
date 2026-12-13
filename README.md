@@ -89,6 +89,16 @@ discovered descendant, each with its own colour. Click a chip to rename the agen
 (only on the board) or pick another colour from eight; double-click it to open
 that agent's conversation.
 
+**Live cards.** While an agent is running or waiting for you, its card leaves the
+task record and shows the conversation instead: the card title is the conversation
+title, and the brief under it is the newest message you wrote into that chat. That
+is why writing into an agent's chat moves its card to **In progress** straight
+away. The task the card belongs to stays named on its own line, and the card
+returns to its own stage and its own text as soon as the agent goes idle. Agents
+that own no task still appear as live cards while they work. The brief is read
+from conversations this browser already holds (the chat open in the middle
+column); for any other agent the card shows the task's own description.
+
 **Cards.** Each card shows its subject, then a fixed three-line meta block: the
 agent (colour dot + name), the agent's activity, and the dependency warning —
 always on separate lines, whatever the panel width. A card's border turns into the
@@ -152,6 +162,13 @@ is registered only while teamwork is on. Its three server actions use the same
 paths the product itself uses: the pending question's own `answer()`,
 `subagents.interruptByUser` for Stop, and `subagents.prompt` for every message it
 sends.
+
+### Safety
+
+The board is contained: a render fault is caught by its own error boundary (the
+panel shows a short note), and a startup fault is caught inside the plugin, so the
+rest of the application keeps working. It never opens a Session history, never
+starts a background request and never retains a Session on its own.
 
 ### Known limitations
 
@@ -264,6 +281,16 @@ Kanban-доска команды субагентов в правой боков
 потомки, у каждого свой цвет. Щелчок по агенту открывает редактор имени (только
 на доске) и цвета из восьми, двойной щелчок — диалог с этим агентом.
 
+**Живые карточки.** Пока агент работает или ждёт вас, его карточка показывает не
+запись задачи, а разговор: заголовок карточки — тема диалога, а бриф под ним —
+последнее сообщение, которое вы написали в этот чат. Поэтому после вашего
+сообщения карточка сразу переезжает в **«В работе»**. Задача, к которой относится
+карточка, остаётся названной отдельной строкой, а когда агент освобождается,
+карточка возвращается в свою стадию и показывает собственный текст задачи. Агенты
+без задачи тоже видны живыми карточками, пока работают. Бриф берётся только из
+разговоров, которые этот браузер уже держит (чат, открытый в центральной
+колонке); для остальных агентов карточка показывает описание задачи.
+
 **Карточки.** На карточке: заголовок задачи, затем жёстко три строки метаданных —
 агент (точка цвета + имя), его активность и предупреждение о зависимости. Всегда
 на разных строках, независимо от ширины панели. Рамка карточки окрашивается в
@@ -328,6 +355,13 @@ Kanban-доска команды субагентов в правой боков
 используют те же пути, что и сам продукт: собственный `answer()` висящего
 вопроса, `subagents.interruptByUser` для остановки и `subagents.prompt` для
 каждого отправляемого сообщения.
+
+### Безопасность
+
+Доска изолирована: ошибка отрисовки перехватывается собственным границами
+ошибок (панель показывает короткую заметку), а ошибка запуска — внутри плагина,
+поэтому остальное приложение продолжает работать. Плагин не открывает историю
+сессий, не запускает фоновых запросов и не удерживает сессии сам.
 
 ### Известные ограничения
 

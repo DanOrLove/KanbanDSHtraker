@@ -82,6 +82,7 @@ window.__ModuleLoader__.load({
       'column.empty': 'Nothing here',
       'board.empty': 'No shared tasks yet. Agents add them with the team task tools.',
       'board.loading': 'Loading the board…',
+      'board.crash': 'The board could not be drawn. Reload the page to try again; the rest of the application is unaffected.',
       'board.off.title': 'Agent teamwork is off',
       'board.off.body': 'Turn on Enable agent teamwork in the root conversation\u2019s model menu, then open the board again.',
       'board.failure': 'Invalid saved task record: {message}',
@@ -91,6 +92,8 @@ window.__ModuleLoader__.load({
       'task.scopes': 'Touches {scopes}',
       'task.expand': 'Details for {subject}',
       'task.untitled': 'Untitled task',
+      'card.taskNote': 'Task: {subject}',
+      'card.liveUntitled': 'Conversation',
       'task.owner': 'Owner',
       'status.running': 'working',
       'status.waiting': 'waiting for you',
@@ -158,6 +161,7 @@ window.__ModuleLoader__.load({
       'column.empty': 'Пусто',
       'board.empty': 'Общих задач пока нет. Агенты добавляют их инструментами доски задач.',
       'board.loading': 'Загрузка доски…',
+      'board.crash': 'Доску не удалось отрисовать. Перезагрузите страницу, чтобы попробовать снова; остальное приложение работает.',
       'board.off.title': 'Совместная работа агентов выключена',
       'board.off.body': 'Включите «Включить совместную работу агентов» в меню модели корневого диалога и откройте доску снова.',
       'board.failure': 'Недопустимая сохранённая запись задачи: {message}',
@@ -167,6 +171,8 @@ window.__ModuleLoader__.load({
       'task.scopes': 'Затрагивает {scopes}',
       'task.expand': 'Подробности задачи {subject}',
       'task.untitled': 'Без названия',
+      'card.taskNote': 'Задача: {subject}',
+      'card.liveUntitled': 'Диалог',
       'task.owner': 'Владелец',
       'status.running': 'работает',
       'status.waiting': 'ждёт ответа',
@@ -503,6 +509,24 @@ window.__ModuleLoader__.load({
   font-size: 11px;
 }
 /* One muted line under the meta block explains the card's pinned state. */
+/* The live conversation of the card's agent, clamped until the card is opened. */
+.ab-card-brief {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  margin: 0;
+  padding: 0 9px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ab-card[data-expanded='true'] .ab-card-brief {
+  display: block;
+  overflow: visible;
+}
 .ab-card-note {
   color: var(--dsw-alias-label-secondary);
   font-size: 11px;
@@ -961,8 +985,38 @@ window.__ModuleLoader__.load({
     let openTaskConversation = () => {}
     /** Raise the panel of a pending question in one Session; false when the seat is not there yet. */
     let revealQuestionPanel = () => false
+    /**
+     * The newest user message of a Session the client already holds, for a live
+     * card's brief. This only borrows an existing binding: it never opens a
+     * history, starts a request, or retains anything, so a board with many agents
+     * costs nothing.
+     */
+    let readRetainedBrief = () => undefined
     /** How long to wait before raising a question panel that needs the Session on screen first. */
     const QUESTION_REVEAL_RETRY_MS = 400
+
+    /** The newest user message text inside an already-retained Session binding. */
+    function lastUserTextOf(binding) {
+      const source = binding === undefined || binding === null ? undefined : binding.eventSource
+      const window = source === undefined ? undefined : source.getSnapshot()
+      const entries = window === undefined || window.entries === undefined ? [] : window.entries
+      for (let index = entries.length - 1; index >= 0; index -= 1) {
+        const entry = entries[index]
+        if (entry === null || entry === undefined || entry.type !== 'event') continue
+        const event = entry.event
+        if (event === undefined || event === null || event.type !== 'user/message') continue
+        const content = event.data === undefined ? undefined : event.data.content
+        if (Array.isArray(content) === false) continue
+        const text = content
+          .filter(block => block !== null && block !== undefined
+            && block.type === 'text' && typeof block.text === 'string')
+          .map(block => block.text)
+          .join('\n')
+          .trim()
+        if (text !== '') return text
+      }
+      return undefined
+    }
 
     /** Unwrap one Remote answer into a value or a thrown error, so callers report one message. */
     function settled(result) {
@@ -1101,16 +1155,53 @@ window.__ModuleLoader__.load({
       return pending
     }
 
-    function buildColumns(agents, team, statuses, list, rootId, cancelled, accepted, rework) {
+    /**
+     * Group every card by stage.
+     *
+     * Precedence, strongest first: the user's cancelled pin, the accepted pin, the
+     * "return to work" pin while its task revision still matches, the agent's live
+     * conversation, and finally the task record itself. A live conversation wins
+     * over the record so writing into an agent's chat is visible on the board at
+     * once; it never overrides an explicit user pin.
+     *
+     * @param agents - roster in board order.
+     * @param team - the team projection value, or undefined before it loads.
+     * @param statuses - unified Session UI status map.
+     * @param list - Session list state, for per-Session running fallbacks.
+     * @param rootId - board owner Session, for the pins.
+     * @param cancelled - cancelled pins.
+     * @param accepted - accepted pins.
+     * @param rework - return-to-work pins.
+     * @param live - per-agent conversation snapshot: theme text and last user brief.
+     * @returns one array of items per column, in COLUMNS order.
+     */
+    function buildColumns(agents, team, statuses, list, rootId, cancelled, accepted, rework, live) {
       const known = new Map(agents.map(agent => [agent.id, agent]))
       const columns = {}
       for (const column of COLUMNS) columns[column.id] = []
       const tasks = (team === undefined ? [] : team.tasks)
         .filter(task => task.status !== 'deleted')
         .sort((left, right) => taskOrder(left) - taskOrder(right))
+
+      // The newest card of an agent is the one its live conversation may move:
+      // older cards keep the stage their own record describes.
+      const newest = new Map()
+      for (const task of tasks) {
+        if (typeof task.ownerId !== 'string') continue
+        const number = taskOrder(task)
+        const current = newest.get(task.ownerId)
+        if (current === undefined || number > current) newest.set(task.ownerId, number)
+      }
+      const snapshotOf = (agent) => {
+        if (agent === undefined || live === undefined) return undefined
+        return live[agent.id]
+      }
+      const ownedTasks = new Set()
+
       for (const task of tasks) {
         const agent = typeof task.ownerId === 'string' ? known.get(task.ownerId) : undefined
         const activity = agent === undefined ? undefined : activityOf(statuses, list, agent.id)
+        if (agent !== undefined) ownedTasks.add(agent.id)
         const parked = rootId === undefined ? undefined : cancelled[cancelledKey(rootId, task.id)]
         // A task an agent finished after all belongs in Done, whatever the user parked earlier.
         if (parked !== undefined && task.status !== 'completed') {
@@ -1118,11 +1209,13 @@ window.__ModuleLoader__.load({
             // A restored task keeps the stage it was cancelled from until its
             // agent is running on it again; then the ordinary rules resume.
             if (activity !== 'running' && columns[parked.from] !== undefined) {
-              columns[parked.from].push({ task, agent, activity, active: false, restored: true })
+              columns[parked.from].push({ key: task.id, task, agent, activity, active: false, restored: true })
               continue
             }
           } else {
-            columns.cancelled.push({ task, agent, activity, active: false, from: parked.from, cancelled: true })
+            columns.cancelled.push({
+              key: task.id, task, agent, activity, active: false, from: parked.from, cancelled: true,
+            })
             continue
           }
         }
@@ -1130,7 +1223,7 @@ window.__ModuleLoader__.load({
         // the agent records the completion itself.
         const acceptedAt = rootId === undefined ? undefined : accepted[cancelledKey(rootId, task.id)]
         if (acceptedAt !== undefined && task.status === 'in_progress') {
-          columns.done.push({ task, agent, activity, active: false, acceptedByUser: true })
+          columns.done.push({ key: task.id, task, agent, activity, active: false, acceptedByUser: true })
           continue
         }
         // A task the user sent back to work shows there until the agent's own next
@@ -1141,12 +1234,52 @@ window.__ModuleLoader__.load({
           && reworked.revision === task.revision
           && derived !== 'work'
           && columns.work !== undefined) {
-          columns.work.push({ task, agent, activity, active: false, reworked: true })
+          columns.work.push({ key: task.id, task, agent, activity, active: false, reworked: true })
           continue
         }
-        const column = derived
-        columns[column].push({
+        // The agent's live conversation: a running agent works, a waiting one asks,
+        // and the card says what the conversation is about right now.
+        const snapshot = snapshotOf(agent)
+        const liveHere = agent !== undefined
+          && (activity === 'running' || activity === 'waiting')
+          && newest.get(agent.id) === taskOrder(task)
+        if (liveHere && snapshot !== undefined) {
+          const column = activity === 'waiting' ? 'decision' : 'work'
+          columns[column].push({
+            key: task.id,
+            task,
+            agent,
+            activity,
+            active: activity === 'running',
+            live: true,
+            theme: snapshot.theme,
+            brief: snapshot.brief,
+          })
+          continue
+        }
+        columns[derived].push({
+          key: task.id,
           task, agent, activity, active: task.status === 'in_progress' && activity === 'running',
+        })
+      }
+
+      // An agent without any task still works: show its conversation while it is
+      // actually doing something, in the column that activity belongs to.
+      for (const agent of agents) {
+        if (ownedTasks.has(agent.id)) continue
+        const activity = activityOf(statuses, list, agent.id)
+        if (activity !== 'running' && activity !== 'waiting') continue
+        const snapshot = snapshotOf(agent)
+        const column = activity === 'waiting' ? 'decision' : 'work'
+        columns[column].push({
+          key: 'live:' + String(agent.id),
+          task: undefined,
+          agent,
+          activity,
+          active: activity === 'running',
+          live: true,
+          theme: snapshot === undefined ? undefined : snapshot.theme,
+          brief: snapshot === undefined ? undefined : snapshot.brief,
         })
       }
       return columns
@@ -1342,11 +1475,18 @@ window.__ModuleLoader__.load({
         onDragStart, onDragEnd, onOpenTask, t,
       } = props
       const { task, agent, activity } = item
-      const subject = typeof task.subject === 'string' ? task.subject.trim() : ''
-      const title = subject === '' ? t('task.untitled') : subject
-      const blocked = task.status === 'pending' && task.ready === false
-      const scopes = task.writeScopes === undefined || task.writeScopes.length === 0 ? null : task.writeScopes.join(', ')
-      const warnings = task.writeScopeWarnings === undefined ? [] : task.writeScopeWarnings
+      const live = item.live === true
+      const subject = task === undefined || typeof task.subject !== 'string' ? '' : task.subject.trim()
+      const theme = live && typeof item.theme === 'string' ? item.theme.trim() : ''
+      const brief = live && typeof item.brief === 'string' ? item.brief.trim() : ''
+      // A live card names the conversation; the task it belongs to stays visible
+      // on its own line, and a card without any conversation keeps the task title.
+      const title = theme !== '' ? theme : subject !== '' ? subject : label === undefined ? t('card.liveUntitled') : label
+      const blocked = task !== undefined && task.status === 'pending' && task.ready === false
+      const scopes = task === undefined || task.writeScopes === undefined || task.writeScopes.length === 0
+        ? null
+        : task.writeScopes.join(', ')
+      const warnings = task === undefined || task.writeScopeWarnings === undefined ? [] : task.writeScopeWarnings
       // Stop says "stop this agent": it is offered whenever the agent is working
       // on something or parked on a question, wherever the task itself sits.
       const canStop = agent !== undefined && (activity === 'running' || activity === 'waiting')
@@ -1357,6 +1497,7 @@ window.__ModuleLoader__.load({
           'data-moved': moved ? 'true' : undefined,
           'data-expanded': expanded ? 'true' : undefined,
           'data-cancelled': item.cancelled ? 'true' : undefined,
+          'data-live': live ? 'true' : undefined,
           'data-dragging': dragging ? 'true' : undefined,
           draggable: draggable ? 'true' : undefined,
           title: draggable ? t('card.acceptHint') : undefined,
@@ -1384,7 +1525,7 @@ window.__ModuleLoader__.load({
                 : h('span', { className: 'ab-card-agent' },
                   h('span', { className: 'ab-dot', 'data-small': 'true', style: { background: color }, 'aria-hidden': true }),
                   h('span', { className: 'ab-card-agent-name' }, label)),
-              agent !== undefined && (item.active || activity === 'waiting')
+              agent !== undefined && (activity === 'running' || activity === 'waiting')
                 ? h('span', { className: 'ab-card-activity' }, t(activityKey(activity)))
                 : null,
               blocked
@@ -1394,6 +1535,12 @@ window.__ModuleLoader__.load({
                   'aria-label': t('task.blockedHint'),
                 }, t('task.blocked'))
                 : null)),
+          brief === ''
+            ? null
+            : h('p', { className: 'ab-card-brief' }, brief),
+          live && subject !== ''
+            ? h('p', { className: 'ab-card-note' }, t('card.taskNote', { subject }))
+            : null,
           item.cancelled
             ? h('p', { className: 'ab-card-note' }, t('card.cancelledFrom', { stage: stageLabel }))
             : null,
@@ -1447,12 +1594,44 @@ window.__ModuleLoader__.load({
                 }, t('card.restore'))
                 : null)
             : null,
-          expanded
+          expanded && task !== undefined
             ? h('div', { className: 'ab-card-detail' },
               task.description === '' ? null : h('p', null, task.description),
               scopes === null ? null : h('p', null, t('task.scopes', { scopes })),
               warnings.map((warning, index) => h('p', { key: index, className: 'ab-card-warning' }, warning)))
             : null))
+    }
+
+    /**
+     * Contain any render fault of the board: the panel shows a short note and the
+     * rest of the application keeps working instead of losing the slot.
+     */
+    class BoardBoundary extends React.Component {
+      constructor(props) {
+        super(props)
+        this.state = { failed: false }
+      }
+
+      static getDerivedStateFromError() {
+        return { failed: true }
+      }
+
+      componentDidCatch(error) {
+        console.error('[agent-board] the board could not be rendered:', error)
+      }
+
+      render() {
+        if (this.state.failed) {
+          return h('div', { className: 'ab-root' },
+            h('div', { className: 'ab-alert', role: 'alert' }, this.props.message))
+        }
+        return this.props.children
+      }
+    }
+
+    /** Slot entry: the board behind its own error boundary. */
+    function BoardSurface(props) {
+      return h(BoardBoundary, { message: props.t('board.crash') }, h(BoardBody, props))
     }
 
     function BoardBody(props) {
@@ -1481,16 +1660,32 @@ window.__ModuleLoader__.load({
       const rootId = React.useMemo(() => (sessionId === undefined ? undefined : resolveRootId(list, sessionId)), [list, sessionId])
       const rootSnapshot = rootId === undefined ? undefined : list.projectionsBySession[rootId]
       const team = rootSnapshot === undefined || rootSnapshot.values === undefined ? undefined : rootSnapshot.values.agentTeam
+      const rootLabel = t('agent.root')
       const agents = React.useMemo(
-        () => collectAgents(list, rootId, team, t('agent.root')),
-        [list, rootId, team, t],
+        () => collectAgents(list, rootId, team, rootLabel),
+        [list, rootId, team, rootLabel],
       )
+      // What each agent's conversation is about right now: its title and the last
+      // thing the user wrote into it.
+      const live = React.useMemo(() => {
+        const snapshot = {}
+        for (const agent of agents) {
+          const entry = list.projectionsBySession[agent.id]
+          const values = entry === undefined || entry.values === undefined ? undefined : entry.values
+          const theme = values === undefined ? undefined : values.title
+          snapshot[agent.id] = {
+            theme: typeof theme === 'string' && theme.trim() !== '' ? theme.trim() : undefined,
+            brief: readRetainedBrief(agent.id),
+          }
+        }
+        return snapshot
+      }, [agents, list])
       const columns = React.useMemo(
         () => buildColumns(
           agents, team, statuses, list, rootId,
-          stored.cancelled, stored.accepted, stored.rework,
+          stored.cancelled, stored.accepted, stored.rework, live,
         ),
-        [agents, team, statuses, list, rootId, stored],
+        [agents, team, statuses, list, rootId, stored, live],
       )
       const defaultColorOf = React.useCallback(
         (agent) => PALETTE[agent.index % PALETTE.length].hex,
@@ -1525,25 +1720,25 @@ window.__ModuleLoader__.load({
       }
       /** Stop the owning agent and park the task in the cancelled column. */
       const stopTask = async (item, columnId) => {
-        const taskId = item.task.id
-        if (rootId === undefined || item.agent === undefined) return
+        if (item.agent === undefined) return
         setNotice(null)
-        markBusy(taskId, true)
+        markBusy(item.key, true)
         try {
-          await Promise.resolve(interruptAgent(item.agent.id))
-          cancelTask(rootId, taskId, columnId)
+          await interruptAgent(item.agent.id)
+          // A card that is only a live conversation has no task to park.
+          if (rootId !== undefined && item.task !== undefined) cancelTask(rootId, item.task.id, columnId)
         } catch (error) {
           fail('card.stopFailed', error)
         } finally {
-          markBusy(taskId, false)
+          markBusy(item.key, false)
         }
       }
       /** Give the task back to its stage and tell the agent about it again. */
       const restoreTask = async (item) => {
-        const taskId = item.task.id
-        if (rootId === undefined) return
+        const taskId = item.task === undefined ? undefined : item.task.id
+        if (rootId === undefined || taskId === undefined) return
         setNotice(null)
-        markBusy(taskId, true)
+        markBusy(item.key, true)
         try {
           restoreCancellation(rootId, taskId, item.from === undefined ? 'queue' : item.from)
           if (item.agent === undefined) {
@@ -1557,7 +1752,7 @@ window.__ModuleLoader__.load({
         } catch (error) {
           fail('card.restoreFailed', error)
         } finally {
-          markBusy(taskId, false)
+          markBusy(item.key, false)
         }
       }
       /**
@@ -1565,10 +1760,10 @@ window.__ModuleLoader__.load({
        * own decision. The board only pins the card; the agent owns the record.
        */
       const reworkTask = async (item, columnId) => {
-        const taskId = item.task.id
-        if (rootId === undefined) return
+        const taskId = item.task === undefined ? undefined : item.task.id
+        if (rootId === undefined || taskId === undefined) return
         setNotice(null)
-        markBusy(taskId, true)
+        markBusy(item.key, true)
         try {
           // Stop the current turn or the waiting question, so the agent can take
           // the task up again instead of staying parked on it.
@@ -1587,7 +1782,7 @@ window.__ModuleLoader__.load({
         } catch (error) {
           fail('card.reworkFailed', error)
         } finally {
-          markBusy(taskId, false)
+          markBusy(item.key, false)
         }
       }
 
@@ -1596,10 +1791,10 @@ window.__ModuleLoader__.load({
        * answer and is told to close the task itself.
        */
       const acceptTask = async (item) => {
-        const taskId = item.task.id
-        if (rootId === undefined || item.agent === undefined) return
+        const taskId = item.task === undefined ? undefined : item.task.id
+        if (rootId === undefined || taskId === undefined || item.agent === undefined) return
         setNotice(null)
-        markBusy(taskId, true)
+        markBusy(item.key, true)
         try {
           await interruptAgent(item.agent.id)
           markAccepted(rootId, taskId)
@@ -1613,30 +1808,29 @@ window.__ModuleLoader__.load({
         } catch (error) {
           fail('card.acceptFailed', error)
         } finally {
-          markBusy(taskId, false)
+          markBusy(item.key, false)
         }
       }
       /** Drop target resolution: only a card of the waiting column may land in Done. */
       const acceptDropped = (taskId) => {
         const waiting = columns.decision === undefined ? [] : columns.decision
-        const item = waiting.find((entry) => entry.task.id === taskId)
+        const item = waiting.find((entry) => entry.task !== undefined && entry.task.id === taskId)
         if (item !== undefined) void acceptTask(item)
       }
 
       /** Send the user's answer to the agent waiting on it. */
       const answerTask = async (item, answer) => {
-        const taskId = item.task.id
         const question = item.agent === undefined ? undefined : pendingQuestionOf(statuses, item.agent.id)
         if (question === undefined) return
         setNotice(null)
-        markBusy(taskId, true)
+        markBusy(item.key, true)
         try {
           await question.answer(answer)
           setNotice({ tone: 'info', text: t('card.answerHint') })
         } catch (error) {
           fail('card.answerFailed', error)
         } finally {
-          markBusy(taskId, false)
+          markBusy(item.key, false)
         }
       }
 
@@ -1655,21 +1849,23 @@ window.__ModuleLoader__.load({
         for (const agent of agents) {
           if (askedRef.current.has(agent.id)) continue
           const snapshot = list.projectionsBySession[agent.id]
-          if (snapshot !== undefined && snapshot.values !== undefined && snapshot.values.subagentCatalog !== undefined) continue
+          const values = snapshot === undefined || snapshot.values === undefined ? undefined : snapshot.values
+          if (values !== undefined
+            && values.subagentCatalog !== undefined
+            && values.title !== undefined) continue
           askedRef.current.set(agent.id, Date.now())
           refreshProjections(agent.id)
         }
       }, [agents, list])
-
       // Flag the cards whose stage just changed, so a task visibly lands in its new column.
       React.useEffect(() => {
         const next = new Map()
         const changed = []
         for (const column of COLUMNS) {
           for (const item of columns[column.id]) {
-            next.set(item.task.id, column.id)
-            const previous = stageRef.current.get(item.task.id)
-            if (previous !== undefined && previous !== column.id) changed.push(item.task.id)
+            next.set(item.key, column.id)
+            const previous = stageRef.current.get(item.key)
+            if (previous !== undefined && previous !== column.id) changed.push(item.key)
           }
         }
         stageRef.current = next
@@ -1810,27 +2006,30 @@ window.__ModuleLoader__.load({
                   ? pendingQuestionOf(statuses, item.agent.id)
                   : undefined
                 const canOpenTask = item.agent !== undefined && list.byId[item.agent.id] !== undefined
+                const hasTask = item.task !== undefined && item.agent !== undefined
+                const moved = movedAt[item.key];
                 return h(TaskCard, {
-                  key: item.task.id + ':' + String(movedAt[item.task.id] === undefined ? 0 : movedAt[item.task.id]),
+                  key: item.key + ':' + String(moved === undefined ? 0 : moved),
                   item,
                   color: item.agent === undefined ? 'var(--dsw-alias-state-idle-primary)' : colorOf(item.agent),
                   label: item.agent === undefined ? undefined : labelOf(item.agent),
-                  expanded: expandedId === item.task.id,
-                  moved: movedAt[item.task.id] !== undefined,
-                  busy: busy[item.task.id] === true,
+                  expanded: expandedId === item.key,
+                  moved: moved !== undefined,
+                  busy: busy[item.key] === true,
                   stageLabel: t(findColumnKey(item.from === undefined ? column.id : item.from)),
                   acceptedByUser: item.acceptedByUser === true,
                   question: waiting,
-                  draggable: waiting !== undefined,
-                  dragging: dragging === item.task.id,
-                  canAccept: waiting !== undefined,
+                  draggable: waiting !== undefined && hasTask,
+                  dragging: dragging === item.key,
+                  canAccept: waiting !== undefined && hasTask,
                   canOpenTask,
-                  canRework: item.agent !== undefined,
+                  canRework: hasTask,
                   reworked: item.reworked === true,
                   reworkLabel: column.id === 'work' ? 'card.recheck' : 'card.rework',
                   onRework: () => { void reworkTask(item, column.id) },
                   onDragStart: (event) => {
-                    setDragging(item.task.id)
+                    if (item.task === undefined) return
+                    setDragging(item.key)
                     if (event.dataTransfer !== null && event.dataTransfer !== undefined) {
                       event.dataTransfer.effectAllowed = 'move'
                       event.dataTransfer.setData('text/plain', item.task.id)
@@ -1838,7 +2037,7 @@ window.__ModuleLoader__.load({
                   },
                   onDragEnd: () => { setDragging(null); setDropOver(false) },
                   onAccept: () => { void acceptTask(item) },
-                  onToggle: () => { setExpandedId(current => (current === item.task.id ? null : item.task.id)) },
+                  onToggle: () => { setExpandedId(current => (current === item.key ? null : item.key)) },
                   onAnswer: (answer) => { void answerTask(item, answer) },
                   onStop: () => { void stopTask(item, column.id) },
                   onRestore: () => { void restoreTask(item) },
@@ -1902,7 +2101,19 @@ window.__ModuleLoader__.load({
       return { id: BASE_ID, kind: KIND, priority: 'builtin', title: () => t('tab.title') }
     }
 
+    /**
+     * Start the board, and let a startup fault stay inside the plugin: the client
+     * keeps its other modules and the panel simply shows nothing.
+     */
     function apply(ctx) {
+      try {
+        start(ctx)
+      } catch (error) {
+        console.error('[agent-board] the board could not start:', error)
+      }
+    }
+
+    function start(ctx) {
       const t = ctx.locale.bind(NS)
       openConversation = (id) => {
         const workspace = ctx.uiWorkspace
@@ -1911,6 +2122,19 @@ window.__ModuleLoader__.load({
           workspace.openSession(id)
         } catch (error) {
           console.error('[agent-board] could not open the agent conversation:', error)
+        }
+      }
+      readRetainedBrief = (id) => {
+        try {
+          const sessions = ctx.sessions
+          if (sessions === undefined || sessions === null || typeof sessions.binding !== 'function') return undefined
+          const binding = sessions.binding(id)
+          if (binding === undefined || binding === null) return undefined
+          const text = lastUserTextOf(binding)
+          return typeof text === 'string' && text.trim() !== '' ? text.trim() : undefined
+        } catch (error) {
+          console.error('[agent-board] could not read the agent conversation:', error)
+          return undefined
         }
       }
       revealQuestionPanel = (sessionId, callId) => {
@@ -1971,10 +2195,10 @@ window.__ModuleLoader__.load({
       // Bodies for both types: whichever one is in force for the kind draws the board.
       ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
         name: 'sidebar.right.pane.tab', key: BASE_ID, locale: NS,
-      }, BoardBody)), 'agent-board: body')
+      }, BoardSurface)), 'agent-board: body')
       ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
         name: 'sidebar.right.pane.tab', key: OFFERED_ID, locale: NS,
-      }, BoardBody)), 'agent-board: offered body')
+      }, BoardSurface)), 'agent-board: offered body')
 
       ctx.effect(() => ctx.sidebarRightTabs.register(baseDefinition(t)), 'agent-board: base type')
 
