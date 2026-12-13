@@ -184,6 +184,18 @@ starts a background request and never retains a Session on its own.
 - Renaming an agent changes the board only — the agent's real name in the rest of
   the product stays as it was.
 
+### Tests
+
+The plugin ships a dependency-free test bench: a small React stand-in (hooks,
+effects, a render driver that fails the way React fails on an update loop), a
+stubbed Cordis context and a stubbed browser. Ten suites cover the columns, the
+agent roster and editor, every card action, live conversation cards, navigation,
+the card-meta layout rule and the render-loop guard.
+
+```sh
+npm test          # builds tests/*.test.cjs from tests/steps/* and runs them all
+```
+
 ### Localization
 
 The board UI is translated in `client.js` (English and Russian dictionaries in the
@@ -376,6 +388,19 @@ Kanban-доска команды субагентов в правой боков
   ожидания — на самом вопросе, для остальных стадий — на актуальном месте.
 - Переименование агента меняет только доску: настоящее имя агента в остальном
   продукте остаётся прежним.
+
+### Тесты
+
+В плагине есть тестовый стенд без зависимостей: небольшой заменитель React
+(хуки, эффекты и драйвер рендера, который падает так же, как React при
+зацикливании обновлений), заглушка Cordis-контекста и заглушка браузера. Десять
+наборов проверяют колонки, состав агентов и редактор, все действия на карточках,
+живые карточки диалогов, навигацию, правило раскладки метаданных и защиту от
+цикла рендера.
+
+```sh
+npm test          # собирает tests/*.test.cjs из tests/steps/* и прогоняет всё
+```
 
 ### Локализация
 

@@ -1709,6 +1709,7 @@ window.__ModuleLoader__.load({
 
       const markBusy = (taskId, value) => {
         setBusy((current) => {
+          if (value === (current[taskId] === true)) return current
           const next = { ...current }
           if (value) next[taskId] = true
           else delete next[taskId]
@@ -1862,6 +1863,17 @@ window.__ModuleLoader__.load({
           refreshProjections(agent.id)
         }
       }, [agents, list])
+      // One stable string per stage mapping: the highlight effect re-runs only when
+      // a card actually changed column, not on every projection frame. Without
+      // this, a streaming agent re-renders the board many times a second and the
+      // effect would keep setting state.
+      const stageSignature = React.useMemo(
+        () => COLUMNS.map((column) => columns[column.id]
+          .map((item) => item.key + '=' + column.id)
+          .join(',')).join('|'),
+        [columns],
+      )
+      const clearTimer = React.useRef(null)
       // Flag the cards whose stage just changed, so a task visibly lands in its new column.
       React.useEffect(() => {
         const next = new Map()
@@ -1874,22 +1886,37 @@ window.__ModuleLoader__.load({
           }
         }
         stageRef.current = next
-        if (changed.length === 0) return undefined
+        if (changed.length === 0) return
         const stamp = Date.now()
         setMovedAt((current) => {
+          let touched = false
           const out = { ...current }
-          for (const id of changed) out[id] = stamp
-          return out
+          for (const id of changed) {
+            if (out[id] === stamp) continue
+            out[id] = stamp
+            touched = true
+          }
+          return touched ? out : current
         })
-        const timer = window.setTimeout(() => {
+        if (clearTimer.current !== null) window.clearTimeout(clearTimer.current)
+        clearTimer.current = window.setTimeout(() => {
+          clearTimer.current = null
           setMovedAt((current) => {
+            let touched = false
             const out = { ...current }
-            for (const id of changed) if (out[id] === stamp) delete out[id]
-            return out
+            for (const id of changed) {
+              if (out[id] !== stamp) continue
+              delete out[id]
+              touched = true
+            }
+            return touched ? out : current
           })
         }, MOVE_HIGHLIGHT_MS)
-        return () => { window.clearTimeout(timer) }
-      }, [columns])
+      }, [stageSignature])
+      // Only unloading the board cancels a pending highlight.
+      React.useEffect(() => () => {
+        if (clearTimer.current !== null) window.clearTimeout(clearTimer.current)
+      }, [])
 
       if (sessionId === undefined) {
         return h('div', { className: 'ab-root' }, h('p', { className: 'ab-note' }, t('board.noSession')))
