@@ -1,0 +1,84 @@
+<svg width="640" height="300" viewBox="0 0 640 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- A dark board card: five stage columns, task cards, agent chips on top, and one
+       task outlined in the colour of the agent currently working on it. -->
+  <rect x="20" y="20" width="600" height="260" rx="18" fill="#101827" />
+  <rect x="20.5" y="20.5" width="599" height="259" rx="17.5" stroke="#2C3A5C" />
+
+  <!-- Agent chips -->
+  <rect x="40" y="38" width="74" height="20" rx="10" fill="#182241" stroke="#2C3A5C" />
+  <circle cx="53" cy="48" r="4" fill="#5AA9FF" />
+  <rect x="62" y="44.5" width="40" height="7" rx="3.5" fill="#41517A" />
+
+  <rect x="122" y="38" width="74" height="20" rx="10" fill="#182241" stroke="#2C3A5C" />
+  <circle cx="135" cy="48" r="4" fill="#FFC46B" />
+  <rect x="144" y="44.5" width="40" height="7" rx="3.5" fill="#41517A" />
+
+  <rect x="204" y="38" width="74" height="20" rx="10" fill="#182241" stroke="#2C3A5C" />
+  <circle cx="217" cy="48" r="4" fill="#8BE0A4" />
+  <rect x="226" y="44.5" width="40" height="7" rx="3.5" fill="#41517A" />
+
+  <rect x="286" y="38" width="74" height="20" rx="10" fill="#182241" stroke="#2C3A5C" />
+  <circle cx="299" cy="48" r="4" fill="#F2789B" />
+  <rect x="308" y="44.5" width="40" height="7" rx="3.5" fill="#41517A" />
+
+  <!-- Columns -->
+  <g>
+    <rect x="40" y="72" width="100" height="188" rx="10" fill="#16203A" stroke="#2C3A5C" />
+    <rect x="50" y="84" width="28" height="7" rx="3.5" fill="#5C6B90" />
+    <rect x="50" y="104" width="80" height="34" rx="7" fill="#1E2A47" stroke="#3A4A72" />
+    <rect x="58" y="114" width="52" height="6" rx="3" fill="#4E5D85" />
+    <rect x="58" y="125" width="34" height="6" rx="3" fill="#39476B" />
+    <rect x="50" y="146" width="80" height="34" rx="7" fill="#1E2A47" stroke="#3A4A72" />
+    <rect x="58" y="156" width="46" height="6" rx="3" fill="#4E5D85" />
+    <rect x="58" y="167" width="30" height="6" rx="3" fill="#39476B" />
+  </g>
+
+  <g>
+    <rect x="152" y="72" width="100" height="188" rx="10" fill="#16203A" stroke="#2C3A5C" />
+    <rect x="162" y="84" width="34" height="7" rx="3.5" fill="#5AA9FF" />
+    <rect x="162" y="104" width="80" height="38" rx="7" fill="#1E2A47" stroke="#3A4A72" />
+    <rect x="170" y="114" width="50" height="6" rx="3" fill="#4E5D85" />
+    <rect x="170" y="125" width="36" height="6" rx="3" fill="#39476B" />
+    <!-- The task the amber agent is working on right now. -->
+    <rect x="160" y="150" width="84" height="44" rx="8" fill="#1A2540" stroke="#FFC46B" stroke-width="2" />
+    <rect x="170" y="160" width="56" height="6" rx="3" fill="#6C5B3E" />
+    <rect x="170" y="171" width="40" height="6" rx="3" fill="#4C4331" />
+    <circle cx="232" cy="184" r="4" fill="#FFC46B" />
+  </g>
+
+  <g>
+    <rect x="264" y="72" width="100" height="188" rx="10" fill="#16203A" stroke="#2C3A5C" />
+    <rect x="274" y="84" width="40" height="7" rx="3.5" fill="#FFC46B" />
+    <rect x="274" y="104" width="80" height="34" rx="7" fill="#1E2A47" stroke="#3A4A72" />
+    <rect x="282" y="114" width="48" height="6" rx="3" fill="#4E5D85" />
+    <rect x="282" y="125" width="32" height="6" rx="3" fill="#39476B" />
+    <rect x="274" y="146" width="80" height="34" rx="7" fill="#1E2A47" stroke="#3A4A72" />
+    <rect x="282" y="156" width="42" height="6" rx="3" fill="#4E5D85" />
+    <rect x="282" y="167" width="28" height="6" rx="3" fill="#39476B" />
+  </g>
+
+  <g>
+    <rect x="376" y="72" width="100" height="188" rx="10" fill="#16203A" stroke="#2C3A5C" />
+    <rect x="386" y="84" width="26" height="7" rx="3.5" fill="#8BE0A4" />
+    <rect x="386" y="104" width="80" height="34" rx="7" fill="#1E2A47" stroke="#3A4A72" />
+    <rect x="394" y="114" width="44" height="6" rx="3" fill="#4E5D85" />
+    <rect x="394" y="125" width="26" height="6" rx="3" fill="#39476B" />
+    <rect x="386" y="146" width="80" height="34" rx="7" fill="#1E2A47" stroke="#3A4A72" />
+    <rect x="394" y="156" width="38" height="6" rx="3" fill="#4E5D85" />
+    <rect x="394" y="167" width="22" height="6" rx="3" fill="#39476B" />
+  </g>
+
+  <g>
+    <rect x="488" y="72" width="100" height="188" rx="10" fill="#16203A" stroke="#2C3A5C" />
+    <rect x="498" y="84" width="46" height="7" rx="3.5" fill="#F2789B" />
+    <rect x="498" y="104" width="80" height="40" rx="7" fill="#1E2A47" stroke="#3A4A72" />
+    <rect x="506" y="114" width="50" height="6" rx="3" fill="#4E5D85" />
+    <rect x="506" y="125" width="34" height="6" rx="3" fill="#39476B" />
+    <rect x="506" y="134" width="40" height="6" rx="3" fill="#39476B" />
+    <circle cx="510" cy="164" r="5" fill="#F2789B" />
+    <rect x="520" y="160" width="44" height="7" rx="3.5" fill="#41517A" />
+    <rect x="506" y="178" width="64" height="6" rx="3" fill="#2F3C5F" />
+    <rect x="506" y="190" width="52" height="6" rx="3" fill="#2F3C5F" />
+    <rect x="506" y="202" width="58" height="6" rx="3" fill="#2F3C5F" />
+  </g>
+</svg>

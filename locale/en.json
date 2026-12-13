@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Agent board",
+    "description": "Draws a kanban board of agents and their shared tasks in the right sidebar while agent teamwork is on. Open the right panel and pick Board: every task sits in the column of its stage — queued, in progress, in review, done, waiting for the user — and each agent has its own colour. Click an agent chip to rename it or pick another colour, or double-click it to open that agent's conversation. A task's border turns into the agent's colour while the agent works on it, and double-clicking a task opens the conversation of its agent: a task waiting for you lands on the agent's question, and any other stage opens where the agent last worked on it. Waiting-for-user cards show the agent's question and its options, and Answer sends your reply straight to that agent. If you have already checked the result, drag the card into Done (or press Accept): the agent stops waiting for an answer and is asked to close the task itself. Return to work (Re-check inside the working column) sends any card back to work and asks the agent to check its own decision again, reopening the task if it must change something. Stop ends the agent's current turn and parks the task in Cancelled; Restore puts it back in the stage it left and gives the task to the agent again as a new message. Renames, colours, cancelled and accepted tasks stay in this browser; the board never edits a task record itself.",
+    "detail": "docs/DETAIL.md"
+  }
+}
